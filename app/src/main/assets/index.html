@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b1938" />
+  <title>Боб: Сальто с 12 этажа — Контракт с Red Bull</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Main Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Title Screen Overlay -->
+    <div id="titleScreen" class="overlay active">
+      <div class="title-card">
+        <div class="rb-badge">
+          <span class="rb-sun"></span>
+          <span class="rb-text">ДОРОГА В RED BULL</span>
+        </div>
+        <h1 class="game-title">
+          БОБ<br />
+          <span class="accent-yellow">12 ЭТАЖ</span>
+        </h1>
+        <p class="subtitle">
+          Качай мышцы • Крути сальто назад • Подпиши контракт с Red Bull!
+        </p>
+        <div class="title-preview-badges">
+          <span>🏋️ Качалка</span>
+          <span>🤸 Сальто</span>
+          <span>🐂 Контракт</span>
+        </div>
+        <button id="startBtn" class="btn-primary btn-huge">
+          ▶ ИГРАТЬ
+        </button>
+        <button id="continueResetHint" class="btn-text-small hidden">
+          Сбросить прогресс
+        </button>
+      </div>
+    </div>
+
+    <!-- Top HUD -->
+    <div id="hudTop" class="hud-top hidden">
+      <div class="hud-stats">
+        <div class="stat-pill coins-pill" title="Деньги">
+          <span class="pill-icon">💰</span>
+          <span id="coinsVal">0</span>
+        </div>
+        <div class="stat-pill hype-pill" title="Подписчики / Хайп">
+          <span class="pill-icon">🔥</span>
+          <span id="hypeVal">0</span>
+        </div>
+        <div class="stat-pill cans-pill" id="canBtn" title="Выпить энергетик">
+          <span class="pill-icon">🥫</span>
+          <span id="cansVal">1</span>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="contractProgressBtn" class="contract-chip" title="Статус контракта">
+          <span class="chip-label">RED BULL</span>
+          <div class="chip-bar"><div id="contractBarFill" class="chip-bar-fill"></div></div>
+          <span id="contractPct">0%</span>
+        </button>
+        <button id="muteBtn" class="icon-btn" aria-label="Звук">🔊</button>
+      </div>
+    </div>
+
+    <!-- Floor Selector (shown in idle state) -->
+    <div id="floorBar" class="floor-bar hidden">
+      <button id="prevFloorBtn" class="floor-arrow" aria-label="Ниже">◀</button>
+      <div class="floor-info">
+        <div class="floor-title-row">
+          <span id="floorNumberLabel" class="floor-num">1 ЭТАЖ</span>
+          <span id="floorLockIcon" class="floor-lock hidden">🔒</span>
+        </div>
+        <div id="floorSubLabel" class="floor-sub">Высота: 4 м • Цель: 1 сальто</div>
+      </div>
+      <button id="nextFloorBtn" class="floor-arrow" aria-label="Выше">▶</button>
+    </div>
+
+    <!-- In-Flight HUD / Power Gauge / Controls Hint -->
+    <div id="flightHud" class="flight-hud hidden">
+      <div id="powerGauge" class="power-gauge hidden">
+        <div class="power-label">СИЛА ПРЫЖКА</div>
+        <div class="power-track">
+          <div class="power-sweet"></div>
+          <div id="powerFill" class="power-fill"></div>
+          <div id="powerMarker" class="power-marker"></div>
+        </div>
+      </div>
+      <div id="spinCounter" class="spin-counter hidden">
+        <span id="spinCountNum">0</span>× САЛЬТО
+      </div>
+      <div id="angleBadge" class="angle-badge hidden">
+        <span id="angleIcon">↕</span>
+        <span id="angleText">НОГИ ВНИЗ!</span>
+      </div>
+      <div id="boostActiveTag" class="boost-tag hidden">⚡ КРЫЛЬЯ АКТИВНЫ! ×2</div>
+    </div>
+
+    <!-- Touch Hint Pill -->
+    <div id="actionHint" class="action-hint hidden">
+      ЗАЖМИ ЭКРАН, ЧТОБЫ ПРЫГНУТЬ
+    </div>
+
+    <!-- Bottom Navigation (shown in idle state) -->
+    <div id="bottomNav" class="bottom-nav hidden">
+      <button id="openGymBtn" class="nav-btn gym-btn">
+        <span class="nav-ico">🏋️</span>
+        <span class="nav-txt">КАЧАЛКА</span>
+      </button>
+      <button id="jumpCtaBtn" class="nav-btn jump-btn">
+        <span class="nav-ico">🤸</span>
+        <span class="nav-txt">ПРЫЖОК!</span>
+      </button>
+      <button id="openShopBtn" class="nav-btn shop-btn">
+        <span class="nav-ico">⚡</span>
+        <span class="nav-txt">БУСТ</span>
+      </button>
+    </div>
+
+    <!-- Jump Result Card -->
+    <div id="resultModal" class="modal-backdrop hidden">
+      <div class="result-card">
+        <div id="resultRank" class="result-rank perfect">ИДЕАЛЬНО!</div>
+        <div id="resultTitle" class="result-title">Чистое сальто назад!</div>
+        <div id="resultFlips" class="result-flips">1× САЛЬТО • Угол 6°</div>
+
+        <div class="result-rewards">
+          <div class="reward-box">
+            <span class="reward-lbl">Монеты</span>
+            <span id="resCoins" class="reward-val">+50</span>
+          </div>
+          <div class="reward-box">
+            <span class="reward-lbl">Хайп</span>
+            <span id="resHype" class="reward-val">+20</span>
+          </div>
+          <div class="reward-box">
+            <span class="reward-lbl">Этаж</span>
+            <span id="resFloor" class="reward-val">1/12</span>
+          </div>
+        </div>
+
+        <div id="resultUnlock" class="result-unlock hidden">
+          🎉 ОТКРЫТ НОВЫЙ ЭТАЖ!
+        </div>
+        <div id="resultComment" class="result-comment">
+          «Бабушка с балкона похлопала!»
+        </div>
+
+        <div class="result-buttons">
+          <button id="resGymBtn" class="btn-secondary">🏋️ Качаться</button>
+          <button id="resRetryBtn" class="btn-primary">▶ Ещё прыжок!</button>
+        </div>
+        <button id="resNextFloorBtn" class="btn-gold hidden">
+          ⬆ НА СЛЕДУЮЩИЙ ЭТАЖ!
+        </button>
+      </div>
+    </div>
+
+    <!-- Gym & Upgrades Drawer -->
+    <div id="gymModal" class="modal-backdrop hidden">
+      <div class="drawer-card">
+        <div class="drawer-header">
+          <h2>🏋️ КАЧАЛКА БОБА</h2>
+          <button class="close-btn" data-close="gymModal">✕</button>
+        </div>
+
+        <!-- Interactive Workout Mini-Game -->
+        <div class="workout-box">
+          <div class="workout-top">
+            <div>
+              <div class="workout-title">ПАМП-ТРЕНИРОВКА</div>
+              <div class="workout-sub">Тапай быстро — качай форму и получай бонус!</div>
+            </div>
+            <div class="workout-level">Ур. <span id="bobTotalLvl">1</span></div>
+          </div>
+
+          <div class="workout-stage">
+            <div id="bobWorkoutVisual" class="bob-workout-visual">
+              <div class="workout-emoji" id="workoutEmoji">🏋️</div>
+              <div class="workout-pop" id="workoutPop"></div>
+            </div>
+            <div class="pump-meter">
+              <div class="pump-labels">
+                <span>ПАМП</span>
+                <span id="pumpText">0 / 10</span>
+              </div>
+              <div class="pump-track">
+                <div id="pumpFill" class="pump-fill"></div>
+              </div>
+              <div class="pump-bonus">Награда за подход: <b id="pumpRewardTxt">+15 💰</b></div>
+            </div>
+          </div>
+
+          <div class="exercise-tabs">
+            <button class="ex-tab active" data-ex="legs">🦵 Ноги</button>
+            <button class="ex-tab" data-ex="abs">🤸 Пресс</button>
+            <button class="ex-tab" data-ex="neck">🛡️ Шея</button>
+            <button class="ex-tab" data-ex="swag">😎 Стиль</button>
+          </div>
+
+          <button id="pumpTapBtn" class="btn-pump">
+            💪 ЖМИ! (+1 ПОВТОР)
+          </button>
+        </div>
+
+        <!-- Permanent Upgrades -->
+        <div class="upgrades-list" id="upgradesList">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Boost / Energy Cans & Outfits Drawer -->
+    <div id="shopModal" class="modal-backdrop hidden">
+      <div class="drawer-card">
+        <div class="drawer-header">
+          <h2>⚡ БУСТЫ И ШМОТ</h2>
+          <button class="close-btn" data-close="shopModal">✕</button>
+        </div>
+
+        <div class="shop-section">
+          <div class="shop-card-special">
+            <div class="can-icon-big">🥫</div>
+            <div class="can-info">
+              <div class="can-title">Банка «КРЫЛЬЯ»</div>
+              <div class="can-desc">На следующий прыжок: <b>+30% высота</b>, <b>+35% крутка</b> и <b>×2 монет и хайпа</b>!</div>
+              <div class="can-stock">В наличии: <b id="shopCansStock">1</b> шт.</div>
+            </div>
+          </div>
+          <div class="shop-can-btns">
+            <button id="buyCanBtn" class="btn-primary">Купить (60 💰)</button>
+            <button id="drinkCanBtn" class="btn-gold">Выпить сейчас!</button>
+          </div>
+        </div>
+
+        <div class="shop-section">
+          <h3 class="section-h">КОСТЮМЫ БОБА</h3>
+          <div id="outfitsGrid" class="outfits-grid">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Red Bull Contract Status / Signing Modal -->
+    <div id="contractModal" class="modal-backdrop hidden">
+      <div class="contract-doc">
+        <div class="contract-header">
+          <button class="close-btn dark-close" data-close="contractModal">✕</button>
+          <div class="rb-seal">
+            <div class="rb-seal-sun"></div>
+            <div class="rb-seal-text">RED BULL<br /><span>ATHLETE</span></div>
+          </div>
+          <h2>ОФИЦИАЛЬНЫЙ КОНТРАКТ</h2>
+          <p class="contract-sub">Соглашение с экстремальным атлетом</p>
+        </div>
+
+        <div class="contract-body">
+          <p class="contract-clause">
+            Настоящим подтверждается, что <b>БОБ</b> обязуется раскачаться, добраться до крыши 12-го этажа и выполнить чистое <b>сальто назад</b> перед камерами.
+          </p>
+
+          <ul id="contractChecklist" class="contract-checklist">
+            <!-- Populated by JS -->
+          </ul>
+
+          <div class="contract-perks">
+            <b>БОНУС КОНТРАКТА:</b> Золотой костюм Red Bull, крылья, <b>+10 000 💰</b>, вечный статус легенды двора!
+          </div>
+
+          <div id="signatureZone" class="signature-zone hidden">
+            <div class="sig-label">ПОДПИСЬ АТЛЕТА:</div>
+            <div class="sig-line">
+              <canvas id="sigCanvas" width="280" height="72"></canvas>
+              <div id="sigHint" class="sig-hint">НАЖМИ «ПОДПИСАТЬ» ✍️</div>
+            </div>
+            <button id="signContractBtn" class="btn-contract-sign">
+              ✍️ ПОДПИСАТЬ КОНТРАКТ!
+            </button>
+          </div>
+
+          <div id="signedStamp" class="signed-stamp hidden">
+            <div class="stamp-box">ОФИЦИАЛЬНО<br />ПОДПИСАНО! ✓</div>
+            <div class="stamp-sub">Боб — атлет Red Bull! 🎉</div>
+            <button id="keepPlayingBtn" class="btn-primary" style="margin-top:12px;">
+              🔥 БИТЬ РЕКОРДЫ НА 12 ЭТАЖЕ!
+            </button>
+          </div>
+
+          <div id="notReadyMsg" class="not-ready-msg">
+            Выполни все пункты выше, чтобы поставить подпись!
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Brief Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
