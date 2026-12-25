@@ -121,6 +121,7 @@
       selectedFloorW2: 1,
       bestFloor24W2: 0,
       completedWorld2: false,
+      rebirths: 0,
       totalJumps: 0,
       soundMuted: false,
     };
@@ -164,6 +165,8 @@
     hypeVal: $("hypeVal"),
     cansVal: $("cansVal"),
     canBtn: $("canBtn"),
+    rebirthHudBtn: $("rebirthHudBtn"),
+    rebirthMultHud: $("rebirthMultHud"),
     contractProgressBtn: $("contractProgressBtn"),
     contractBarFill: $("contractBarFill"),
     contractPct: $("contractPct"),
@@ -206,6 +209,7 @@
     resGymBtn: $("resGymBtn"),
     resRetryBtn: $("resRetryBtn"),
     resNextFloorBtn: $("resNextFloorBtn"),
+    resRebirthBtn: $("resRebirthBtn"),
     gymModal: $("gymModal"),
     bobTotalLvl: $("bobTotalLvl"),
     bobWorkoutVisual: $("bobWorkoutVisual"),
@@ -231,6 +235,12 @@
     enterWorld2Btn: $("enterWorld2Btn"),
     keepPlayingBtn: $("keepPlayingBtn"),
     notReadyMsg: $("notReadyMsg"),
+    rebirthModal: $("rebirthModal"),
+    rebirthCountTxt: $("rebirthCountTxt"),
+    rebirthCurMult: $("rebirthCurMult"),
+    rebirthNextMult: $("rebirthNextMult"),
+    rebirthStatusMsg: $("rebirthStatusMsg"),
+    doRebirthBtn: $("doRebirthBtn"),
     toast: $("toast"),
   };
 
@@ -415,6 +425,10 @@
     return "×" + formatNum(m);
   }
 
+  function getRebirthMult() {
+    return Math.pow(2, state.rebirths || 0);
+  }
+
   function showToast(msg) {
     ui.toast.textContent = msg;
     ui.toast.classList.remove("hidden");
@@ -439,9 +453,10 @@
     const perfectTol = (18 + (u.neck - 1) * 1.15) * diffScale;
     const goodTol = (38 + (u.neck - 1) * 1.75) * diffScale;
     const okTol = (68 + (u.neck - 1) * 2.1) * diffScale;
-    const coinMult = (1 + (u.swag - 1) * 0.28) * outfit.coinMult * (boost ? 2 : 1);
-    const hypeMult = (1 + (u.swag - 1) * 0.24) * (boost ? 2 : 1);
-    return { jumpPower, forwardVel, tuckSpin, openSpin, perfectTol, goodTol, okTol, coinMult, hypeMult };
+    const rbMult = getRebirthMult();
+    const coinMult = (1 + (u.swag - 1) * 0.28) * outfit.coinMult * (boost ? 2 : 1) * rbMult;
+    const hypeMult = (1 + (u.swag - 1) * 0.24) * (boost ? 2 : 1) * rbMult;
+    return { jumpPower, forwardVel, tuckSpin, openSpin, perfectTol, goodTol, okTol, coinMult, hypeMult, rbMult };
   }
 
   // Place Bob on current floor ledge
@@ -475,6 +490,8 @@
     ui.hypeVal.textContent = formatNum(state.hype);
     ui.cansVal.textContent = state.cans;
     ui.canBtn.classList.toggle("armed", state.boostArmed);
+    ui.rebirthMultHud.textContent = formatMult(getRebirthMult());
+    ui.rebirthHudBtn.classList.toggle("ready", !!state.completedWorld2);
 
     const c = getContractPercent();
     ui.contractBarFill.style.width = c.pct + "%";
@@ -593,7 +610,8 @@
       !ui.resultModal.classList.contains("hidden") ||
       !ui.gymModal.classList.contains("hidden") ||
       !ui.shopModal.classList.contains("hidden") ||
-      !ui.contractModal.classList.contains("hidden")
+      !ui.contractModal.classList.contains("hidden") ||
+      !ui.rebirthModal.classList.contains("hidden")
     );
   }
 
@@ -745,7 +763,7 @@
     let trickScore = 0;
     if (state.world === 2) {
       const statBoost = 1 + (getTotalLevel() - 4) * 0.04;
-      trickScore = Math.round(effectiveFlips * rankMult * launchBonus * statBoost * 52 * fl.diffMult);
+      trickScore = Math.round(effectiveFlips * rankMult * launchBonus * statBoost * 52 * fl.diffMult * stats.rbMult);
     }
 
     state.coins += coinsEarned;
@@ -865,7 +883,7 @@
 
     const c = getContractPercent();
     if (r.beatWorld2) {
-      ui.resultUnlock.textContent = "👑 ВСЕ 24 ЭТАЖА МИРА 2 ПРОЙДЕНЫ! ТЫ ЛЕГЕНДА ОРБИТЫ!";
+      ui.resultUnlock.textContent = "👑 ВСЕ 24 ЭТАЖА МИРА 2 ПРОЙДЕНЫ! ДОСТУПНО ПЕРЕРОЖДЕНИЕ!";
       ui.resultUnlock.classList.remove("hidden");
       ui.resNextFloorBtn.classList.add("hidden");
     } else if (r.unlockedNewFloor) {
@@ -887,6 +905,14 @@
       ui.resNextFloorBtn.classList.add("hidden");
     }
 
+    if (state.completedWorld2) {
+      const nextMult = Math.pow(2, (state.rebirths || 0) + 1);
+      ui.resRebirthBtn.textContent = `♻️ ПЕРЕРОДИТЬСЯ (${formatMult(nextMult)} НАВСЕГДА!)`;
+      ui.resRebirthBtn.classList.remove("hidden");
+    } else {
+      ui.resRebirthBtn.classList.add("hidden");
+    }
+
     ui.resultModal.classList.remove("hidden");
 
     if (c.ready && !state.contractSigned && !contractModalShownAfterGoal) {
@@ -901,10 +927,11 @@
   // Gym modal & upgrades
   function getPumpReward() {
     const base = 14 + getTotalLevel() * 5;
+    const rb = getRebirthMult();
     if (state.world === 2) {
-      return Math.round(base * 2 * Math.min(getFloorObj().diffMult, 1e6));
+      return Math.round(base * 2 * Math.min(getFloorObj().diffMult, 1e6) * rb);
     }
-    return base;
+    return Math.round(base * rb);
   }
 
   function renderGym() {
@@ -1130,6 +1157,56 @@
     ui.signedStamp.classList.remove("hidden");
     ui.signContractBtn.disabled = false;
     showToast("🚀 КОНТРАКТ ПОДПИСАН! ОТКРЫТ МИР 2 (24 ЭТАЖА)!");
+  }
+
+  // Rebirth modal & action
+  function openRebirthModal() {
+    const r = state.rebirths || 0;
+    const curM = Math.pow(2, r);
+    const nextM = Math.pow(2, r + 1);
+    ui.rebirthCountTxt.textContent = r;
+    ui.rebirthCurMult.textContent = formatMult(curM);
+    ui.rebirthNextMult.textContent = formatMult(nextM);
+    ui.doRebirthBtn.textContent = `♻️ ПЕРЕРОДИТЬСЯ (${formatMult(nextM)} НАВСЕГДА!)`;
+
+    if (state.completedWorld2) {
+      ui.doRebirthBtn.disabled = false;
+      ui.rebirthStatusMsg.textContent = "✅ 24-й этаж Мира 2 пройден! Можно переродиться!";
+    } else {
+      ui.doRebirthBtn.disabled = true;
+      const w2Prog = state.world2Unlocked ? `Мир 2: этаж ${state.unlockedFloorW2}/24` : "Сначала пройди Мир 1 и подпиши контракт Red Bull!";
+      ui.rebirthStatusMsg.textContent = `⏳ ${w2Prog}`;
+    }
+    ui.rebirthModal.classList.remove("hidden");
+  }
+
+  function performRebirth() {
+    if (!state.completedWorld2) return;
+    state.rebirths = (state.rebirths || 0) + 1;
+    state.coins = 50 * getRebirthMult();
+    state.hype = 0;
+    state.cans = (state.cans || 0) + 3;
+    state.boostArmed = false;
+    state.unlockedFloor = 1;
+    state.selectedFloor = 1;
+    state.upgrades = { legs: 1, abs: 1, neck: 1, swag: 1 };
+    state.cleanFloor12 = false;
+    state.contractSigned = false;
+    state.world = 1;
+    state.world2Unlocked = false;
+    state.unlockedFloorW2 = 1;
+    state.selectedFloorW2 = 1;
+    state.completedWorld2 = false;
+    contractModalShownAfterGoal = false;
+
+    saveState();
+    ui.rebirthModal.classList.add("hidden");
+    ui.resultModal.classList.add("hidden");
+    resetBobToLedge();
+    updateHUD();
+    window.sfx.fanfare();
+    spawnConfetti(bob.x + 1.5, bob.y + 3, 120);
+    showToast(`♻️ ПЕРЕРОЖДЕНИЕ #${state.rebirths}! БОНУС ${formatMult(getRebirthMult())} НАВСЕГДА!`);
   }
 
   // Physics Update
@@ -1891,6 +1968,24 @@
       ctx.fillRect(-8 * s, headY + 3 * s, 8 * s, 3.5 * s);
     }
 
+    // Prestige crown when reborn!
+    if ((state.rebirths || 0) >= 1) {
+      ctx.fillStyle = "#ffd426";
+      ctx.strokeStyle = "#7e22ce";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-9 * s, headY - headR + 1 * s);
+      ctx.lineTo(-10 * s, headY - headR - 10 * s);
+      ctx.lineTo(-4 * s, headY - headR - 4 * s);
+      ctx.lineTo(0, headY - headR - 13 * s);
+      ctx.lineTo(4 * s, headY - headR - 4 * s);
+      ctx.lineTo(10 * s, headY - headR - 10 * s);
+      ctx.lineTo(9 * s, headY - headR + 1 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
     // Dizzy stars
     if (bob.stars > 0 && mode === "ragdoll") {
       for (let i = 0; i < 3; i++) {
@@ -2111,6 +2206,17 @@
       window.sfx.click();
       openContractModal();
     });
+
+    // Rebirth HUD & buttons
+    ui.rebirthHudBtn.addEventListener("click", () => {
+      window.sfx.click();
+      openRebirthModal();
+    });
+    ui.resRebirthBtn.addEventListener("click", () => {
+      ui.resultModal.classList.add("hidden");
+      openRebirthModal();
+    });
+    ui.doRebirthBtn.addEventListener("click", performRebirth);
 
     ui.muteBtn.addEventListener("click", () => {
       state.soundMuted = !state.soundMuted;
