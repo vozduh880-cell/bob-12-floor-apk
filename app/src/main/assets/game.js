@@ -19,11 +19,44 @@
     { num: 12, height: 37.5, reqFlips: 1, minRank: "good",    reward: 1500, hype: 700, name: "КРЫША 12 ЭТАЖА ★",    pad: "СЦЕНА RED BULL" },
   ];
 
+  // World 2: 24 floors — EVERY completed floor doubles difficulty (x2, x4, x8, ..., x2^24!)
+  const FLOORS_W2 = Array.from({ length: 24 }, (_, idx) => {
+    const n = idx + 1;
+    const diffMult = Math.pow(2, n);
+    let name = `Небоскрёб PRO #${n}`;
+    let pad = "PRO-СЦЕНА";
+    if (n >= 7 && n <= 12) { name = `Выше облаков #${n}`; pad = "ОБЛАЧНЫЙ МАТ"; }
+    else if (n >= 13 && n <= 18) { name = `Стратосфера #${n}`; pad = "СТРАТО-МАТ"; }
+    else if (n >= 19 && n <= 23) { name = `Край космоса #${n}`; pad = "КОСМО-АРЕНА"; }
+    else if (n === 24) { name = "ОРБИТА RED BULL ★★"; pad = "ОРБИТА-СЦЕНА"; }
+
+    const minRank = (n === 12 || n === 18 || n === 24) ? "perfect" : (n % 2 === 0 ? "good" : "ok");
+    const reqFlips = Math.min(12, Math.floor((n + 3) / 2));
+    const windDir = n % 2 === 0 ? 1 : -1;
+    const wind = windDir * Math.round(Math.min(4.2, 0.35 + n * 0.16) * 10) / 10;
+
+    return {
+      num: n,
+      world: 2,
+      diffMult,
+      height: Math.round((14 + (n - 1) * 4.5) * 10) / 10,
+      reqFlips,
+      minRank,
+      targetScore: 100 * diffMult,
+      reward: 120 * diffMult,
+      hype: 60 * diffMult,
+      wind,
+      chargeSpeed: Math.min(2.6, 1.25 + (n - 1) * 0.055),
+      name,
+      pad,
+    };
+  });
+
   const UPGRADES = [
-    { id: "legs",  name: "Ноги и прыжок",     icon: "🦵", desc: "+Высота отталкивания",     baseCost: 30,  mult: 1.48, max: 12 },
-    { id: "abs",   name: "Пресс и крутка",    icon: "🤸", desc: "+Скорость сальто назад",   baseCost: 35,  mult: 1.50, max: 12 },
-    { id: "neck",  name: "Кости и баланс",    icon: "🛡️", desc: "+Мягче и точнее посадка",  baseCost: 30,  mult: 1.45, max: 10 },
-    { id: "swag",  name: "Хайп и спонсоры",   icon: "🔥", desc: "+Монеты и подписчики",     baseCost: 45,  mult: 1.55, max: 12 },
+    { id: "legs",  name: "Ноги и прыжок",     icon: "🦵", desc: "+Высота отталкивания",     baseCost: 30,  mult: 1.48, max: 12, maxW2: 40 },
+    { id: "abs",   name: "Пресс и крутка",    icon: "🤸", desc: "+Скорость сальто назад",   baseCost: 35,  mult: 1.50, max: 12, maxW2: 40 },
+    { id: "neck",  name: "Кости и баланс",    icon: "🛡️", desc: "+Мягче и точнее посадка",  baseCost: 30,  mult: 1.45, max: 10, maxW2: 36 },
+    { id: "swag",  name: "Хайп и спонсоры",   icon: "🔥", desc: "+Монеты и подписчики",     baseCost: 45,  mult: 1.55, max: 12, maxW2: 40 },
   ];
 
   const OUTFITS = [
@@ -82,6 +115,12 @@
       bestFloor12Flips: 0,
       cleanFloor12: false,
       contractSigned: false,
+      world: 1,
+      world2Unlocked: false,
+      unlockedFloorW2: 1,
+      selectedFloorW2: 1,
+      bestFloor24W2: 0,
+      completedWorld2: false,
       totalJumps: 0,
       soundMuted: false,
     };
@@ -93,12 +132,14 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
-      return {
+      const merged = {
         ...defaultState(),
         ...parsed,
         upgrades: { ...defaultState().upgrades, ...(parsed.upgrades || {}) },
         ownedOutfits: Array.isArray(parsed.ownedOutfits) ? parsed.ownedOutfits : ["home"],
       };
+      if (merged.contractSigned) merged.world2Unlocked = true;
+      return merged;
     } catch {
       return defaultState();
     }
@@ -128,9 +169,13 @@
     contractPct: $("contractPct"),
     muteBtn: $("muteBtn"),
     floorBar: $("floorBar"),
+    worldSwitch: $("worldSwitch"),
+    world1Btn: $("world1Btn"),
+    world2Btn: $("world2Btn"),
     prevFloorBtn: $("prevFloorBtn"),
     nextFloorBtn: $("nextFloorBtn"),
     floorNumberLabel: $("floorNumberLabel"),
+    floorDiffBadge: $("floorDiffBadge"),
     floorLockIcon: $("floorLockIcon"),
     floorSubLabel: $("floorSubLabel"),
     flightHud: $("flightHud"),
@@ -143,6 +188,7 @@
     angleIcon: $("angleIcon"),
     angleText: $("angleText"),
     boostActiveTag: $("boostActiveTag"),
+    windBadge: $("windBadge"),
     actionHint: $("actionHint"),
     bottomNav: $("bottomNav"),
     openGymBtn: $("openGymBtn"),
@@ -182,6 +228,7 @@
     sigHint: $("sigHint"),
     signContractBtn: $("signContractBtn"),
     signedStamp: $("signedStamp"),
+    enterWorld2Btn: $("enterWorld2Btn"),
     keepPlayingBtn: $("keepPlayingBtn"),
     notReadyMsg: $("notReadyMsg"),
     toast: $("toast"),
@@ -293,8 +340,30 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function getFloorObj(num = state.selectedFloor) {
-    return FLOORS[Math.max(0, Math.min(FLOORS.length - 1, num - 1))];
+  function getActiveFloors() {
+    return state.world === 2 ? FLOORS_W2 : FLOORS;
+  }
+
+  function getSelectedFloorNum() {
+    return state.world === 2 ? state.selectedFloorW2 : state.selectedFloor;
+  }
+
+  function setSelectedFloorNum(num) {
+    if (state.world === 2) state.selectedFloorW2 = Math.max(1, Math.min(FLOORS_W2.length, num));
+    else state.selectedFloor = Math.max(1, Math.min(FLOORS.length, num));
+  }
+
+  function getUnlockedFloorNum() {
+    return state.world === 2 ? state.unlockedFloorW2 : state.unlockedFloor;
+  }
+
+  function getFloorObj(num = getSelectedFloorNum()) {
+    const list = getActiveFloors();
+    return list[Math.max(0, Math.min(list.length - 1, num - 1))];
+  }
+
+  function getUpgradeMax(upg) {
+    return state.world2Unlocked ? upg.maxW2 : upg.max;
   }
 
   function getOutfitObj() {
@@ -332,7 +401,18 @@
   }
 
   function formatNum(n) {
-    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    const v = Math.round(n);
+    const abs = Math.abs(v);
+    if (abs >= 1e12) return (v / 1e12).toFixed(2).replace(/\.?0+$/, "") + "T";
+    if (abs >= 1e9) return (v / 1e9).toFixed(2).replace(/\.?0+$/, "") + "B";
+    if (abs >= 1e6) return (v / 1e6).toFixed(2).replace(/\.?0+$/, "") + "M";
+    if (abs >= 1e5) return (v / 1e3).toFixed(0) + "K";
+    return v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+
+  function formatMult(m) {
+    if (m >= 1e6) return "×" + (m / 1e6).toFixed(m >= 1e7 ? 1 : 2).replace(/\.?0+$/, "") + "M";
+    return "×" + formatNum(m);
   }
 
   function showToast(msg) {
@@ -345,16 +425,22 @@
   function getBobStats() {
     const u = state.upgrades;
     const outfit = getOutfitObj();
+    const fl = getFloorObj();
     const boost = boostThisJump ? 1 : 0;
-    const jumpPower = (5.6 + (u.legs - 1) * 0.68) * (boost ? 1.28 : 1);
-    const forwardVel = 2.6 + (u.legs - 1) * 0.12 + (getFloorObj().num - 1) * 0.1;
-    const tuckSpin = (6.4 + (u.abs - 1) * 0.62) * outfit.spinMult * (boost ? 1.32 : 1);
+    const legGain = u.legs <= 12 ? (u.legs - 1) * 0.68 : 11 * 0.68 + (u.legs - 12) * 0.42;
+    const absGain = u.abs <= 12 ? (u.abs - 1) * 0.62 : 11 * 0.62 + (u.abs - 12) * 0.48;
+    const jumpPower = (5.6 + legGain) * (boost ? 1.28 : 1);
+    const forwardVel = 2.6 + Math.min(2.6, (u.legs - 1) * 0.1) + (fl.num - 1) * (state.world === 2 ? 0.06 : 0.1);
+    const tuckSpin = (6.4 + absGain) * outfit.spinMult * (boost ? 1.32 : 1);
     const openSpin = tuckSpin * 0.18;
-    const perfectTol = 18 + (u.neck - 1) * 1.4; // degrees
-    const goodTol = 38 + (u.neck - 1) * 2.2;
-    const okTol = 68 + (u.neck - 1) * 2.6;
-    const coinMult = (1 + (u.swag - 1) * 0.24) * outfit.coinMult * (boost ? 2 : 1);
-    const hypeMult = (1 + (u.swag - 1) * 0.20) * (boost ? 2 : 1);
+
+    // World 2 tightens landing angle slightly as floors climb
+    const diffScale = state.world === 2 ? Math.max(0.54, 1 - (fl.num - 1) * 0.018) : 1;
+    const perfectTol = (18 + (u.neck - 1) * 1.15) * diffScale;
+    const goodTol = (38 + (u.neck - 1) * 1.75) * diffScale;
+    const okTol = (68 + (u.neck - 1) * 2.1) * diffScale;
+    const coinMult = (1 + (u.swag - 1) * 0.28) * outfit.coinMult * (boost ? 2 : 1);
+    const hypeMult = (1 + (u.swag - 1) * 0.24) * (boost ? 2 : 1);
     return { jumpPower, forwardVel, tuckSpin, openSpin, perfectTol, goodTol, okTol, coinMult, hypeMult };
   }
 
@@ -396,14 +482,30 @@
     ui.contractProgressBtn.style.borderColor = c.ready && !state.contractSigned ? "#22c55e" : "#ffd426";
 
     const fl = getFloorObj();
-    ui.floorNumberLabel.textContent = `${fl.num} ЭТАЖ`;
-    const isLocked = fl.num > state.unlockedFloor;
+    const maxFl = getActiveFloors().length;
+    const unlockedFl = getUnlockedFloorNum();
+    ui.worldSwitch.classList.toggle("hidden", !state.world2Unlocked);
+    ui.world1Btn.classList.toggle("active", state.world === 1);
+    ui.world2Btn.classList.toggle("active", state.world === 2);
+
+    ui.floorNumberLabel.textContent = state.world === 2 ? `М2 • ${fl.num} ЭТ.` : `${fl.num} ЭТАЖ`;
+    if (state.world === 2) {
+      ui.floorDiffBadge.textContent = formatMult(fl.diffMult);
+      ui.floorDiffBadge.classList.remove("hidden");
+    } else {
+      ui.floorDiffBadge.classList.add("hidden");
+    }
+    const isLocked = fl.num > unlockedFl;
     ui.floorLockIcon.classList.toggle("hidden", !isLocked);
-    ui.floorSubLabel.textContent = isLocked
-      ? `Открой ${fl.num - 1} этаж, чтобы подняться!`
-      : `Высота: ${fl.height.toFixed(0)} м • Цель: ${fl.reqFlips}× сальто (${fl.pad})`;
-    ui.prevFloorBtn.disabled = state.selectedFloor <= 1;
-    ui.nextFloorBtn.disabled = state.selectedFloor >= FLOORS.length;
+    if (isLocked) {
+      ui.floorSubLabel.textContent = `Открой ${fl.num - 1} этаж, чтобы подняться!`;
+    } else if (state.world === 2) {
+      ui.floorSubLabel.textContent = `Высота: ${fl.height.toFixed(0)} м • Цель: ${fl.reqFlips}× и ${formatNum(fl.targetScore)} очк. (${fl.pad})`;
+    } else {
+      ui.floorSubLabel.textContent = `Высота: ${fl.height.toFixed(0)} м • Цель: ${fl.reqFlips}× сальто (${fl.pad})`;
+    }
+    ui.prevFloorBtn.disabled = getSelectedFloorNum() <= 1;
+    ui.nextFloorBtn.disabled = getSelectedFloorNum() >= maxFl;
 
     const showIdleUI = gameStarted && (mode === "idle");
     ui.floorBar.classList.toggle("hidden", !showIdleUI);
@@ -415,6 +517,14 @@
     ui.spinCounter.classList.toggle("hidden", mode !== "air");
     ui.angleBadge.classList.toggle("hidden", mode !== "air");
     ui.boostActiveTag.classList.toggle("hidden", !(boostThisJump || (state.boostArmed && mode !== "air")));
+
+    if (inFlight && state.world === 2 && fl.wind) {
+      ui.windBadge.classList.remove("hidden");
+      const arrow = fl.wind > 0 ? "→" : "←";
+      ui.windBadge.textContent = `💨 ВЕТЕР ${arrow} ${Math.abs(fl.wind).toFixed(1)} м/с • ${formatMult(fl.diffMult)}`;
+    } else {
+      ui.windBadge.classList.add("hidden");
+    }
 
     if (mode === "idle") {
       ui.actionHint.classList.add("hidden");
@@ -488,8 +598,8 @@
   }
 
   function enterReadyToJump() {
-    if (state.selectedFloor > state.unlockedFloor) {
-      showToast(`Сначала пройди ${state.unlockedFloor} этаж!`);
+    if (getSelectedFloorNum() > getUnlockedFloorNum()) {
+      showToast(`Сначала пройди ${getUnlockedFloorNum()} этаж!`);
       window.sfx.click();
       return;
     }
@@ -506,8 +616,8 @@
     window.sfx.unlock();
 
     if (mode === "idle") {
-      if (state.selectedFloor > state.unlockedFloor) {
-        showToast(`Сначала открой ${state.unlockedFloor} этаж!`);
+      if (getSelectedFloorNum() > getUnlockedFloorNum()) {
+        showToast(`Сначала открой ${getUnlockedFloorNum()} этаж!`);
         return;
       }
       mode = "charging";
@@ -629,33 +739,51 @@
     const launchBonus = perfectLaunch ? 1.2 : 1.0;
 
     const coinsEarned = Math.max(10, Math.round(fl.reward * rankMult * flipBonus * launchBonus * stats.coinMult));
-    const hypeEarned = Math.max(5, Math.round(fl.hype * rankMult * flipBonus * stats.hypeMult));
+    const hypeEarned = Math.max(5, Math.round(fl.hype * rankMult * flipBonus * launchBonus * stats.hypeMult));
+
+    // World 2 trick score scales with diffMult (2^N), flips, rank, launch, and upgrades
+    let trickScore = 0;
+    if (state.world === 2) {
+      const statBoost = 1 + (getTotalLevel() - 4) * 0.04;
+      trickScore = Math.round(effectiveFlips * rankMult * launchBonus * statBoost * 52 * fl.diffMult);
+    }
 
     state.coins += coinsEarned;
     state.hype += hypeEarned;
     if (rank === "perfect" || rank === "good") {
       if (completedFlips > state.bestFlips) state.bestFlips = completedFlips;
-      if (fl.num === 12 && completedFlips > state.bestFloor12Flips) {
+      if (state.world === 1 && fl.num === 12 && completedFlips > state.bestFloor12Flips) {
         state.bestFloor12Flips = completedFlips;
+      }
+      if (state.world === 2 && fl.num === 24 && completedFlips > state.bestFloor24W2) {
+        state.bestFloor24W2 = completedFlips;
       }
     }
 
     // Floor unlock check
     let unlockedNewFloor = false;
+    let beatWorld2 = false;
     const rankOrder = { fail: 0, ok: 1, good: 2, perfect: 3 };
-    if (
-      fl.num === state.unlockedFloor &&
-      state.unlockedFloor < FLOORS.length &&
-      completedFlips >= fl.reqFlips &&
-      rankOrder[rank] >= rankOrder[fl.minRank]
-    ) {
-      state.unlockedFloor++;
+    const maxFloors = getActiveFloors().length;
+    const unlockedFl = getUnlockedFloorNum();
+    const meetsFlipsAndRank = completedFlips >= fl.reqFlips && rankOrder[rank] >= rankOrder[fl.minRank];
+    const meetsScore = state.world === 1 || trickScore >= fl.targetScore;
+
+    if (fl.num === unlockedFl && unlockedFl < maxFloors && meetsFlipsAndRank && meetsScore) {
+      if (state.world === 2) state.unlockedFloorW2++;
+      else state.unlockedFloor++;
       unlockedNewFloor = true;
     }
 
-    // Floor 12 contract goal check
+    if (state.world === 2 && fl.num === 24 && meetsFlipsAndRank && meetsScore) {
+      if (!state.completedWorld2) beatWorld2 = true;
+      state.completedWorld2 = true;
+      spawnConfetti(bob.x, 2.0, 120);
+    }
+
+    // Floor 12 contract goal check (World 1)
     let justCleared12 = false;
-    if (fl.num === 12 && completedFlips >= 1 && (rank === "perfect" || rank === "good")) {
+    if (state.world === 1 && fl.num === 12 && completedFlips >= 1 && (rank === "perfect" || rank === "good")) {
       if (!state.cleanFloor12) justCleared12 = true;
       state.cleanFloor12 = true;
     }
@@ -706,6 +834,12 @@
       coinsEarned, hypeEarned,
       unlockedNewFloor,
       justCleared12,
+      beatWorld2,
+      trickScore,
+      targetScore: fl.targetScore || 0,
+      diffMult: fl.diffMult || 1,
+      world: state.world,
+      maxFloors,
       flNum: fl.num,
     };
 
@@ -719,15 +853,25 @@
     ui.resultRank.className = `result-rank ${r.rank}`;
     ui.resultRank.textContent = r.rankLabel;
     ui.resultTitle.textContent = r.title;
-    ui.resultFlips.textContent = `${r.completedFlips}× САЛЬТО • Угол ${r.absAngle}°`;
+    if (r.world === 2) {
+      ui.resultFlips.textContent = `${r.completedFlips}× • ${formatNum(r.trickScore)} / ${formatNum(r.targetScore)} очк. (${formatMult(r.diffMult)})`;
+    } else {
+      ui.resultFlips.textContent = `${r.completedFlips}× САЛЬТО • Угол ${r.absAngle}°`;
+    }
     ui.resCoins.textContent = `+${formatNum(r.coinsEarned)}`;
     ui.resHype.textContent = `+${formatNum(r.hypeEarned)}`;
-    ui.resFloor.textContent = `${r.flNum}/12`;
+    ui.resFloor.textContent = `${r.flNum}/${r.maxFloors}`;
     ui.resultComment.textContent = r.comment;
 
     const c = getContractPercent();
-    if (r.unlockedNewFloor) {
-      ui.resultUnlock.textContent = `🎉 ОТКРЫТ ${state.unlockedFloor} ЭТАЖ!`;
+    if (r.beatWorld2) {
+      ui.resultUnlock.textContent = "👑 ВСЕ 24 ЭТАЖА МИРА 2 ПРОЙДЕНЫ! ТЫ ЛЕГЕНДА ОРБИТЫ!";
+      ui.resultUnlock.classList.remove("hidden");
+      ui.resNextFloorBtn.classList.add("hidden");
+    } else if (r.unlockedNewFloor) {
+      const nextFlNum = r.world === 2 ? state.unlockedFloorW2 : state.unlockedFloor;
+      const nextMult = r.world === 2 ? ` (${formatMult(Math.pow(2, nextFlNum))})` : "";
+      ui.resultUnlock.textContent = `🎉 ОТКРЫТ ${nextFlNum} ЭТАЖ${nextMult}!`;
       ui.resultUnlock.classList.remove("hidden");
       ui.resNextFloorBtn.classList.remove("hidden");
     } else if (c.ready && !state.contractSigned) {
@@ -755,13 +899,21 @@
   }
 
   // Gym modal & upgrades
+  function getPumpReward() {
+    const base = 14 + getTotalLevel() * 5;
+    if (state.world === 2) {
+      return Math.round(base * 2 * Math.min(getFloorObj().diffMult, 1e6));
+    }
+    return base;
+  }
+
   function renderGym() {
     ui.bobTotalLvl.textContent = getTotalLevel();
     ui.workoutEmoji.textContent = EXERCISES[activeExercise].emoji;
-    const reward = 14 + getTotalLevel() * 5;
+    const reward = getPumpReward();
     ui.pumpText.textContent = `${pumpReps} / ${pumpTarget}`;
     ui.pumpFill.style.width = `${(pumpReps / pumpTarget) * 100}%`;
-    ui.pumpRewardTxt.textContent = `+${reward} 💰`;
+    ui.pumpRewardTxt.textContent = `+${formatNum(reward)} 💰`;
 
     document.querySelectorAll(".ex-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.ex === activeExercise);
@@ -770,12 +922,15 @@
     ui.upgradesList.innerHTML = "";
     UPGRADES.forEach((upg) => {
       const lvl = state.upgrades[upg.id];
+      const maxLvl = getUpgradeMax(upg);
       const cost = getUpgradeCost(upg);
-      const isMax = lvl >= upg.max;
+      const isMax = lvl >= maxLvl;
       const canBuy = !isMax && state.coins >= cost;
 
-      const pips = Array.from({ length: upg.max }, (_, i) =>
-        `<span class="upg-pip ${i < lvl ? "on" : ""}"></span>`
+      const pipCount = Math.min(12, maxLvl);
+      const filledPips = Math.round((lvl / maxLvl) * pipCount);
+      const pips = Array.from({ length: pipCount }, (_, i) =>
+        `<span class="upg-pip ${i < filledPips ? "on" : ""}"></span>`
       ).join("");
 
       const row = document.createElement("div");
@@ -783,7 +938,7 @@
       row.innerHTML = `
         <div class="upg-icon">${upg.icon}</div>
         <div class="upg-mid">
-          <div class="upg-name">${upg.name} <span style="color:#ffd426;font-size:12px;">Ур.${lvl}</span></div>
+          <div class="upg-name">${upg.name} <span style="color:#ffd426;font-size:12px;">Ур.${lvl}/${maxLvl}</span></div>
           <div class="upg-desc">${upg.desc}</div>
           <div class="upg-pips">${pips}</div>
         </div>
@@ -821,11 +976,11 @@
 
     if (pumpReps >= pumpTarget) {
       pumpReps = 0;
-      const reward = 14 + getTotalLevel() * 5;
+      const reward = getPumpReward();
       state.coins += reward;
-      state.hype += 6;
+      state.hype += state.world === 2 ? Math.max(12, Math.round(reward * 0.1)) : 6;
       window.sfx.levelUp();
-      showToast(`💪 Подход выполнен! +${reward} 💰 +6 🔥`);
+      showToast(`💪 Подход выполнен! +${formatNum(reward)} 💰`);
       saveState();
       updateHUD();
     }
@@ -961,6 +1116,7 @@
 
   function finalizeContractSign() {
     state.contractSigned = true;
+    state.world2Unlocked = true;
     state.coins += 10000;
     if (!state.ownedOutfits.includes("redbull")) {
       state.ownedOutfits.push("redbull");
@@ -973,7 +1129,7 @@
     ui.signatureZone.classList.add("hidden");
     ui.signedStamp.classList.remove("hidden");
     ui.signContractBtn.disabled = false;
-    showToast("🏆 КОНТРАКТ С RED BULL ПОДПИСАН! +10 000 💰");
+    showToast("🚀 КОНТРАКТ ПОДПИСАН! ОТКРЫТ МИР 2 (24 ЭТАЖА)!");
   }
 
   // Physics Update
@@ -1002,7 +1158,8 @@
 
     // Charging phase
     if (mode === "charging") {
-      chargePower += chargeDir * dt * 1.18;
+      const chSpeed = getFloorObj().chargeSpeed || 1.18;
+      chargePower += chargeDir * dt * chSpeed;
       if (chargePower >= 1) { chargePower = 1; chargeDir = -1; }
       if (chargePower <= 0.05) { chargePower = 0.05; chargeDir = 1; }
       chargeTickTimer -= dt;
@@ -1020,15 +1177,22 @@
     // Air physics
     if (mode === "air") {
       const stats = getBobStats();
+      const flAir = getFloorObj();
       bob.tucked = holding;
       const targetVel = bob.tucked ? -stats.tuckSpin : -stats.openSpin;
       bob.angVel += (targetVel - bob.angVel) * Math.min(1, effDt * 12);
 
       // Dramatic slow-mo near ground on high floors
-      if (bob.y < 3.6 && bob.vy < -3 && getFloorObj().num >= 4) {
+      if (bob.y < 3.6 && bob.vy < -3 && (state.world === 2 || flAir.num >= 4)) {
         slowMo += (0.58 - slowMo) * Math.min(1, dt * 8);
       } else {
         slowMo += (1 - slowMo) * Math.min(1, dt * 6);
+      }
+
+      // World 2 crosswind turbulence!
+      if (state.world === 2 && flAir.wind) {
+        bob.vx += flAir.wind * 0.22 * effDt;
+        bob.vx = Math.max(1.2, bob.vx);
       }
 
       bob.vy -= GRAVITY * effDt;
@@ -1156,13 +1320,26 @@
 
   // Rendering
   function drawSky(flNum) {
+    const isW2 = state.world === 2;
     let top = "#1e6bd6", mid = "#5cb0ff", bot = "#d8f0ff";
-    if (flNum >= 4 && flNum <= 6) {
-      top = "#12429c"; mid = "#3c8ce7"; bot = "#cde8ff";
-    } else if (flNum >= 7 && flNum <= 9) {
-      top = "#1c265e"; mid = "#9d416a"; bot = "#ffaa63";
-    } else if (flNum >= 10) {
-      top = "#050d26"; mid = "#0f2861"; bot = "#24488e";
+    if (!isW2) {
+      if (flNum >= 4 && flNum <= 6) {
+        top = "#12429c"; mid = "#3c8ce7"; bot = "#cde8ff";
+      } else if (flNum >= 7 && flNum <= 9) {
+        top = "#1c265e"; mid = "#9d416a"; bot = "#ffaa63";
+      } else if (flNum >= 10) {
+        top = "#050d26"; mid = "#0f2861"; bot = "#24488e";
+      }
+    } else {
+      if (flNum <= 6) {
+        top = "#0b2566"; mid = "#1d4ed8"; bot = "#93c5fd";
+      } else if (flNum <= 12) {
+        top = "#2e1065"; mid = "#be185d"; bot = "#fb923c";
+      } else if (flNum <= 18) {
+        top = "#050924"; mid = "#1e1b4b"; bot = "#0e7490";
+      } else {
+        top = "#02030c"; mid = "#060e2a"; bot = "#1e3a8a";
+      }
     }
 
     const grad = ctx.createLinearGradient(0, 0, 0, viewH);
@@ -1172,9 +1349,9 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // Stars on high floors
-    if (flNum >= 9) {
-      const alpha = flNum >= 10 ? 0.85 : 0.4;
+    // Stars on high floors or World 2 stratosphere/space
+    if (flNum >= 9 || (isW2 && flNum >= 11)) {
+      const alpha = (isW2 && flNum >= 18) ? 0.98 : (flNum >= 10 ? 0.85 : 0.45);
       starsSky.forEach((s) => {
         const twinkle = 0.6 + 0.4 * Math.sin(globalTime * 2.5 + s.tw);
         ctx.fillStyle = `rgba(255,255,255,${alpha * twinkle})`;
@@ -1182,6 +1359,58 @@
         ctx.arc(s.x * viewW, s.y * viewH, s.r, 0, Math.PI * 2);
         ctx.fill();
       });
+    }
+
+    // World 2 Aurora & Earth horizon curvature in Stratosphere / Space!
+    if (isW2 && flNum >= 13) {
+      ctx.save();
+      const aurGrad = ctx.createLinearGradient(0, viewH * 0.14, viewW, viewH * 0.34);
+      aurGrad.addColorStop(0, "rgba(34, 197, 94, 0)");
+      aurGrad.addColorStop(0.4, "rgba(56, 189, 248, 0.24)");
+      aurGrad.addColorStop(0.7, "rgba(168, 85, 247, 0.2)");
+      aurGrad.addColorStop(1, "rgba(34, 197, 94, 0)");
+      ctx.fillStyle = aurGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, viewH * 0.24 + Math.sin(globalTime * 0.9) * 10);
+      ctx.quadraticCurveTo(viewW * 0.5, viewH * 0.12, viewW, viewH * 0.26 + Math.cos(globalTime * 0.8) * 10);
+      ctx.lineTo(viewW, viewH * 0.38);
+      ctx.quadraticCurveTo(viewW * 0.5, viewH * 0.28, 0, viewH * 0.38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    if (isW2 && flNum >= 19) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(96, 165, 250, 0.55)";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(viewW * 0.5, viewH * 1.38, viewW * 1.12, Math.PI * 1.2, Math.PI * 1.8);
+      ctx.stroke();
+      // Drifting satellite
+      const satX = ((globalTime * 22) % (viewW + 100)) - 50;
+      const satY = viewH * 0.2 + Math.sin(globalTime * 1.2) * 8;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(satX - 5, satY - 3, 10, 6);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(satX - 18, satY - 4, 11, 8);
+      ctx.fillRect(satX + 7, satY - 4, 11, 8);
+      ctx.restore();
+    }
+
+    // Wind streaks during World 2 flight!
+    const activeFl = getFloorObj();
+    if (isW2 && activeFl.wind && (mode === "air" || mode === "ready" || mode === "charging")) {
+      const dir = activeFl.wind > 0 ? 1 : -1;
+      ctx.strokeStyle = "rgba(207, 250, 254, 0.42)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 8; i++) {
+        const yy = ((i * 97 + globalTime * 35) % viewH);
+        const xx = ((globalTime * 240 * dir + i * 130) % (viewW + 80) + (viewW + 80)) % (viewW + 80) - 40;
+        ctx.beginPath();
+        ctx.moveTo(xx, yy);
+        ctx.lineTo(xx + dir * (22 + Math.abs(activeFl.wind) * 8), yy);
+        ctx.stroke();
+      }
     }
 
     // Sun / Moon / Red Bull Golden Sun
@@ -1327,29 +1556,34 @@
     ctx.fillStyle = wallGrad;
     ctx.fillRect(bLeft, roofY, bWidth, Math.max(0, groundY - roofY + 200));
 
-    // Draw floors & windows
-    for (let f = 1; f <= flObj.num; f++) {
-      const fHeight = FLOORS[f - 1].height;
+    // Draw floors & windows (windowed around visible height for speed on 24-floor tower)
+    const activeList = getActiveFloors();
+    const minDrawFloor = Math.max(1, flObj.num - 8);
+    for (let f = minDrawFloor; f <= flObj.num; f++) {
+      const fObj = activeList[f - 1];
+      if (!fObj) continue;
+      const fHeight = fObj.height;
       const fy = wy(fHeight);
       if (fy < -140 || fy > viewH + 140) continue;
 
       // Floor divider stripe
-      ctx.fillStyle = "#1e293b";
+      ctx.fillStyle = state.world === 2 ? "#0f172a" : "#1e293b";
       ctx.fillRect(bLeft, fy, bWidth, 5);
 
       // Floor number badge on wall
-      ctx.fillStyle = f === 12 ? "#ffd426" : "rgba(255,255,255,0.6)";
+      const isTopFloor = f === activeList.length;
+      ctx.fillStyle = isTopFloor ? "#ffd426" : (state.world === 2 ? "#93c5fd" : "rgba(255,255,255,0.6)");
       ctx.font = `900 ${Math.max(10, Math.round(cam.ppm * 0.44))}px Arial Black, sans-serif`;
       ctx.textAlign = "right";
-      ctx.fillText(`${f}`, wallRightX - 10, fy + cam.ppm * 0.85);
+      ctx.fillText(state.world === 2 ? `W2-${f}` : `${f}`, wallRightX - 10, fy + cam.ppm * 0.85);
 
       // Windows
       const winH = Math.max(14, cam.ppm * 0.85);
       const winW = Math.max(12, cam.ppm * 0.65);
       for (let k = 0; k < 3; k++) {
         const wxPos = wallRightX - 38 - k * (winW + 14);
-        const lit = (f * 7 + k * 3) % 3 === 0 || f === 12;
-        ctx.fillStyle = lit ? "#fde68a" : "#1e3a5f";
+        const lit = (f * 7 + k * 3) % 3 === 0 || isTopFloor;
+        ctx.fillStyle = lit ? (state.world === 2 ? "#7dd3fc" : "#fde68a") : "#1e3a5f";
         ctx.fillRect(wxPos, fy + 14, winW, winH);
         ctx.strokeStyle = "#cbd5e1";
         ctx.lineWidth = 2;
@@ -1359,15 +1593,15 @@
       // Balcony / jumping ledge on active floor!
       if (f === flObj.num) {
         const ledgeW = cam.ppm * 1.15;
-        ctx.fillStyle = f === 12 ? "#e61f33" : "#cbd5e1";
+        ctx.fillStyle = isTopFloor || state.world === 2 ? "#e61f33" : "#cbd5e1";
         ctx.fillRect(wallRightX - 14, fy - 2, ledgeW, 11);
         ctx.strokeStyle = "#0f172a";
         ctx.lineWidth = 2;
         ctx.strokeRect(wallRightX - 14, fy - 2, ledgeW, 11);
 
-        // Red Bull Roof Banner on Floor 12!
-        if (f === 12) {
-          const banW = cam.ppm * 2.8;
+        // Red Bull Roof Banner on Floor 12 (W1) or top/milestone floors (W2)!
+        if (isTopFloor || (state.world === 2 && f % 6 === 0)) {
+          const banW = cam.ppm * 3.0;
           const banH = cam.ppm * 0.9;
           ctx.fillStyle = "#0b1d45";
           ctx.fillRect(wallRightX - banW - 4, fy - banH - 4, banW, banH);
@@ -1375,9 +1609,10 @@
           ctx.lineWidth = 3;
           ctx.strokeRect(wallRightX - banW - 4, fy - banH - 4, banW, banH);
           ctx.fillStyle = "#ffd426";
-          ctx.font = `900 ${Math.max(10, cam.ppm * 0.36)}px Arial Black, sans-serif`;
+          ctx.font = `900 ${Math.max(9, cam.ppm * 0.31)}px Arial Black, sans-serif`;
           ctx.textAlign = "center";
-          ctx.fillText("RED BULL 12F", wallRightX - banW / 2 - 4, fy - banH / 2 + 3);
+          const label = state.world === 2 ? `RB PRO ${formatMult(fObj.diffMult)}` : "RED BULL 12F";
+          ctx.fillText(label, wallRightX - banW / 2 - 4, fy - banH / 2 + 3);
         }
       }
     }
@@ -1780,12 +2015,13 @@
         onPressStart({ target: canvas });
       }
       if (mode === "idle" && !anyModalOpen()) {
-        if (e.code === "ArrowLeft" && state.selectedFloor > 1) {
-          state.selectedFloor--;
+        const curF = getSelectedFloorNum();
+        if (e.code === "ArrowLeft" && curF > 1) {
+          setSelectedFloorNum(curF - 1);
           resetBobToLedge();
         }
-        if (e.code === "ArrowRight" && state.selectedFloor < FLOORS.length) {
-          state.selectedFloor++;
+        if (e.code === "ArrowRight" && curF < getActiveFloors().length) {
+          setSelectedFloorNum(curF + 1);
           resetBobToLedge();
         }
       }
@@ -1796,18 +2032,42 @@
       }
     });
 
+    // World switcher
+    ui.world1Btn.addEventListener("click", () => {
+      if (state.world === 1) return;
+      state.world = 1;
+      window.sfx.click();
+      saveState();
+      resetBobToLedge();
+      showToast("🏙️ МИР 1: 12 этажей");
+    });
+    ui.world2Btn.addEventListener("click", () => {
+      if (!state.world2Unlocked) {
+        showToast("Подпиши контракт с Red Bull, чтобы открыть Мир 2!");
+        return;
+      }
+      if (state.world === 2) return;
+      state.world = 2;
+      window.sfx.levelUp();
+      saveState();
+      resetBobToLedge();
+      showToast("🚀 МИР 2: 24 этажа (×2 за каждый!)");
+    });
+
     // Floor navigation
     ui.prevFloorBtn.addEventListener("click", () => {
-      if (state.selectedFloor > 1) {
-        state.selectedFloor--;
+      const curF = getSelectedFloorNum();
+      if (curF > 1) {
+        setSelectedFloorNum(curF - 1);
         window.sfx.click();
         saveState();
         resetBobToLedge();
       }
     });
     ui.nextFloorBtn.addEventListener("click", () => {
-      if (state.selectedFloor < FLOORS.length) {
-        state.selectedFloor++;
+      const curF = getSelectedFloorNum();
+      if (curF < getActiveFloors().length) {
+        setSelectedFloorNum(curF + 1);
         window.sfx.click();
         saveState();
         resetBobToLedge();
@@ -1872,7 +2132,7 @@
     });
     ui.resNextFloorBtn.addEventListener("click", () => {
       ui.resultModal.classList.add("hidden");
-      state.selectedFloor = state.unlockedFloor;
+      setSelectedFloorNum(getUnlockedFloorNum());
       saveState();
       enterReadyToJump();
     });
@@ -1917,10 +2177,20 @@
       showToast("⚡ КРЫЛЬЯ АКТИВНЫ на следующий прыжок!");
     });
 
-    // Contract sign
+    // Contract sign & World 2 entry
     ui.signContractBtn.addEventListener("click", animateSignatureAndSign);
+    ui.enterWorld2Btn.addEventListener("click", () => {
+      ui.contractModal.classList.add("hidden");
+      state.world = 2;
+      state.selectedFloorW2 = state.unlockedFloorW2 || 1;
+      saveState();
+      resetBobToLedge();
+      updateHUD();
+      showToast("🚀 ДОБРО ПОЖАЛОВАТЬ В МИР 2 (24 ЭТАЖА, ×2 ЗА ЭТАЖ)!");
+    });
     ui.keepPlayingBtn.addEventListener("click", () => {
       ui.contractModal.classList.add("hidden");
+      state.world = 1;
       state.selectedFloor = 12;
       saveState();
       resetBobToLedge();
