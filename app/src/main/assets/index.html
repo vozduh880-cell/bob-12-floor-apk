@@ -60,6 +60,10 @@
           <span class="pill-icon">🥫</span>
           <span id="cansVal">1</span>
         </div>
+        <button id="rebirthHudBtn" class="stat-pill rebirth-pill" title="Перерождение">
+          <span class="pill-icon">♻️</span>
+          <span id="rebirthMultHud">×1</span>
+        </button>
       </div>
       <div class="hud-actions">
         <button id="contractProgressBtn" class="contract-chip" title="Статус контракта">
@@ -168,6 +172,9 @@
         </div>
         <button id="resNextFloorBtn" class="btn-gold hidden">
           ⬆ НА СЛЕДУЮЩИЙ ЭТАЖ!
+        </button>
+        <button id="resRebirthBtn" class="btn-rebirth hidden">
+          ♻️ ПЕРЕРОДИТЬСЯ!
         </button>
       </div>
     </div>
@@ -314,6 +321,39 @@
             Выполни все пункты выше, чтобы поставить подпись!
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Rebirth Modal -->
+    <div id="rebirthModal" class="modal-backdrop hidden">
+      <div class="rebirth-card">
+        <div class="drawer-header">
+          <h2>♻️ ПЕРЕРОЖДЕНИЕ</h2>
+          <button class="close-btn" data-close="rebirthModal">✕</button>
+        </div>
+        <div class="rebirth-hero">
+          <div class="rebirth-icon-big">♻️</div>
+          <div class="rebirth-count">Перерождений: <b id="rebirthCountTxt">0</b></div>
+          <div class="rebirth-mult-row">
+            <span id="rebirthCurMult" class="rb-mult-chip">×1</span>
+            <span class="rb-arrow">→</span>
+            <span id="rebirthNextMult" class="rb-mult-chip next">×2</span>
+          </div>
+        </div>
+        <p class="rebirth-desc">
+          Пройди <b>24-й этаж Мира 2</b>, чтобы переродиться! Каждое перерождение навсегда <b>удваивает</b> все монеты, хайп, очки трюков и награды в качалке (×2, ×4, ×8, ×16...).
+        </p>
+        <div class="rebirth-info-box">
+          <div>✅ <b>Сохраняется:</b> множитель перерождения, все костюмы, банки, рекорды.</div>
+          <div>🔄 <b>Сбрасывается:</b> монеты, хайп, уровни качалки и этажи (чтобы пройти всё ещё быстрее!).</div>
+          <div>🎁 <b>Бонус старта:</b> +3 банки «КРЫЛЬЯ»!</div>
+        </div>
+        <div id="rebirthStatusMsg" class="rebirth-status">
+          Пройди 24-й этаж в Мире 2, чтобы открыть перерождение!
+        </div>
+        <button id="doRebirthBtn" class="btn-rebirth" disabled>
+          ♻️ ПЕРЕРОДИТЬСЯ (×2 НАВСЕГДА!)
+        </button>
       </div>
     </div>
 
