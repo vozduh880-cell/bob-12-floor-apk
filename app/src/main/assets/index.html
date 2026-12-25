@@ -71,17 +71,24 @@
       </div>
     </div>
 
-    <!-- Floor Selector (shown in idle state) -->
-    <div id="floorBar" class="floor-bar hidden">
-      <button id="prevFloorBtn" class="floor-arrow" aria-label="Ниже">◀</button>
-      <div class="floor-info">
-        <div class="floor-title-row">
-          <span id="floorNumberLabel" class="floor-num">1 ЭТАЖ</span>
-          <span id="floorLockIcon" class="floor-lock hidden">🔒</span>
-        </div>
-        <div id="floorSubLabel" class="floor-sub">Высота: 4 м • Цель: 1 сальто</div>
+    <!-- World + Floor Selector (shown in idle state) -->
+    <div id="floorBar" class="floor-bar-wrap hidden">
+      <div id="worldSwitch" class="world-switch hidden">
+        <button id="world1Btn" class="world-btn active">🏙️ МИР 1 (12 эт.)</button>
+        <button id="world2Btn" class="world-btn">🚀 МИР 2 (24 эт.)</button>
       </div>
-      <button id="nextFloorBtn" class="floor-arrow" aria-label="Выше">▶</button>
+      <div class="floor-bar">
+        <button id="prevFloorBtn" class="floor-arrow" aria-label="Ниже">◀</button>
+        <div class="floor-info">
+          <div class="floor-title-row">
+            <span id="floorNumberLabel" class="floor-num">1 ЭТАЖ</span>
+            <span id="floorDiffBadge" class="diff-badge hidden">×2</span>
+            <span id="floorLockIcon" class="floor-lock hidden">🔒</span>
+          </div>
+          <div id="floorSubLabel" class="floor-sub">Высота: 4 м • Цель: 1 сальто</div>
+        </div>
+        <button id="nextFloorBtn" class="floor-arrow" aria-label="Выше">▶</button>
+      </div>
     </div>
 
     <!-- In-Flight HUD / Power Gauge / Controls Hint -->
@@ -102,6 +109,7 @@
         <span id="angleText">НОГИ ВНИЗ!</span>
       </div>
       <div id="boostActiveTag" class="boost-tag hidden">⚡ КРЫЛЬЯ АКТИВНЫ! ×2</div>
+      <div id="windBadge" class="wind-badge hidden">💨 ВЕТЕР</div>
     </div>
 
     <!-- Touch Hint Pill -->
@@ -290,7 +298,14 @@
           <div id="signedStamp" class="signed-stamp hidden">
             <div class="stamp-box">ОФИЦИАЛЬНО<br />ПОДПИСАНО! ✓</div>
             <div class="stamp-sub">Боб — атлет Red Bull! 🎉</div>
-            <button id="keepPlayingBtn" class="btn-primary" style="margin-top:12px;">
+            <div class="world2-unlock-banner">
+              🚀 ОТКРЫТ <b>МИР 2</b>: 24 ЭТАЖА!<br />
+              <span>Каждый этаж сложнее в 2 раза: ×2, ×4, ×8, ×16...</span>
+            </div>
+            <button id="enterWorld2Btn" class="btn-gold" style="margin-top:10px;">
+              🚀 В МИР 2 (24 ЭТАЖА)!
+            </button>
+            <button id="keepPlayingBtn" class="btn-primary" style="margin-top:8px;">
               🔥 БИТЬ РЕКОРДЫ НА 12 ЭТАЖЕ!
             </button>
           </div>
